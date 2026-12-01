@@ -1,11 +1,15 @@
 # Multi-Agent Obsidian Workspace
 
-一套面向 **Antigravity + Codex + Claude Code** 三端协同的轻量级工作空间与 Obsidian 知识库配置方案：
-**三端共享同一个精简后的 Obsidian 主知识库（作为统一“外脑”），同时各自遵守独立精简规则与工作区隔离边界，互不打架。**
+一套面向 **Antigravity + Codex + Claude Code** 协同的轻量级工作空间与 Obsidian 知识库配置方案：
+**共享同一个精简后的 Obsidian 主知识库（作为统一“外脑”），同时各自遵守独立精简规则与工作区隔离边界，互不打架。**
+
+> **新增 `--no-claude` 自动联动模式**：若本机没有独立 Claude Code 订阅，可由 **Antigravity 代替 Claude 职责（总控架构 + 独立审查 + 浏览器验收）**，通过内置 `codex-collab` Skill 自动调用本地 `codex exec` 在 `git worktree` 中完成编码与自测，无需手动切窗口复制提示词。
 
 ---
 
 ## 核心流程
+
+### 模式 A：三端独立协同（Antigravity + Claude Code + Codex）
 
 ```text
 你的需求
@@ -23,6 +27,17 @@
   │      • Antigravity : 调研、只读审查、浏览器/界面验证与方案对照
   │
   └─► 4. 自动增量沉淀：有效结论与排障经验按日期增量写回主库（不覆盖原笔记、不存敏感信息）
+```
+
+### 模式 B：无 Claude 订阅自动联动（`--no-claude`）
+
+```text
+你在 Antigravity 主窗口提出需求
+  │
+  ├─► 1. Antigravity（代替 Claude 架构层）：检索 zcode_vault，定目录边界与验收标准
+  ├─► 2. codex-collab Skill 自动派单：拉起本地 codex exec（--worktree + workspace-write）编码自测
+  ├─► 3. Antigravity（代替 Claude 审查 + AGY 验证）：独立核查 git diff / 测试 / browser 验收
+  └─► 4. 增量归档：Codex 子任务不主动写库，由 Antigravity 验收后统一增量写入 Obsidian
 ```
 
 ---
@@ -48,8 +63,14 @@ multi-agent-obsidian-workspace/
 ├── templates/
 │   ├── rules/
 │   │   ├── CLAUDE.md                 # Claude 全局规则模板
-│   │   ├── AGENTS.md                 # Codex 全局规则模板
-│   │   └── zcode-vault.md            # Antigravity 全局规则模板
+│   │   ├── AGENTS.md                 # Codex 全局规则模板（含 Antigravity 派单边界）
+│   │   ├── zcode-vault.md            # Antigravity 知识库全局规则模板
+│   │   └── multi-agent-collab.md     # Antigravity 代替 Claude 与联动 Codex 规则模板
+│   ├── skills/
+│   │   └── codex-collab/             # 自动调用本地 Codex CLI 的全局 Skill 模板
+│   │       ├── SKILL.md
+│   │       └── scripts/
+│   │           └── run-codex.ps1
 │   └── mcp/
 │       └── mcp-config-snippet.json   # MCP 配置参考片段
 ├── tests/
@@ -87,6 +108,11 @@ node scripts/setup-multi-agent-vault.mjs \
   --vault "E:\MyVaults\main" \
   --specialized-vault "E:\MyVaults\COS_VFX_Knowledge" \
   --archive-vault "E:\MyVaults\Archive"
+
+# 无 Claude 订阅模式：仅配置 Antigravity + Codex 并自动安装 codex-collab 联动技能
+node scripts/setup-multi-agent-vault.mjs \
+  --vault "E:\MyVaults\main" \
+  --no-claude
 ```
 
 如果你已经在本地安装了 `@modelcontextprotocol/server-filesystem`（避免每次 `npx` 启动慢），可通过 `--server` 指定本地入口：

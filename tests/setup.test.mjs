@@ -91,3 +91,68 @@ test('runSetup dryRun does not write target files', () => {
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
 });
+
+test('runSetup --no-claude deploys Antigravity+Codex linkage without touching Claude', () => {
+  const sandbox = makeTempDir('maow-nocl-');
+  try {
+    const fakeHome = path.join(sandbox, 'home');
+    const fakeVault = path.join(sandbox, 'vault');
+    fs.mkdirSync(fakeHome, { recursive: true });
+    fs.mkdirSync(fakeVault, { recursive: true });
+
+    const opts = parseArgs(['--vault', fakeVault, '--home', fakeHome, '--no-claude']);
+    const results = runSetup(opts);
+    assert.equal(results.length, 2);
+    assert.equal(fs.existsSync(path.join(fakeHome, '.claude', 'CLAUDE.md')), false);
+    assert.equal(fs.existsSync(path.join(fakeHome, '.claude.json')), false);
+
+    const collabRule = fs.readFileSync(
+      path.join(fakeHome, '.gemini', 'config', 'rules', 'multi-agent-collab.md'),
+      'utf8'
+    );
+    assert.match(collabRule, /codex-collab/);
+    assert.match(collabRule, new RegExp(fakeVault.replace(/\\/g, '\\\\')));
+
+    const skillMd = fs.readFileSync(
+      path.join(fakeHome, '.gemini', 'config', 'skills', 'codex-collab', 'SKILL.md'),
+      'utf8'
+    );
+    assert.match(skillMd, /run-codex\.ps1/);
+
+    const ps1 = fs.readFileSync(
+      path.join(fakeHome, '.gemini', 'config', 'skills', 'codex-collab', 'scripts', 'run-codex.ps1'),
+      'utf8'
+    );
+    assert.match(ps1, /Resolve-CodexBinary/);
+
+    const codexAgents = fs.readFileSync(path.join(fakeHome, '.codex', 'AGENTS.md'), 'utf8');
+    assert.match(codexAgents, /与 Antigravity 联动/);
+
+    // Second run backs up multi-agent-collab.md cleanly
+    runSetup(opts);
+    const ruleBackups = fs
+      .readdirSync(path.join(fakeHome, '.gemini', 'config', 'rules'))
+      .filter((n) => n.startsWith('multi-agent-collab.md.bak-'));
+    assert.equal(ruleBackups.length, 1);
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('runSetup --no-claude --dry-run writes no files', () => {
+  const sandbox = makeTempDir('maow-nocl-dry-');
+  try {
+    const fakeHome = path.join(sandbox, 'home');
+    const fakeVault = path.join(sandbox, 'vault');
+    fs.mkdirSync(fakeHome, { recursive: true });
+    fs.mkdirSync(fakeVault, { recursive: true });
+
+    const opts = parseArgs(['--vault', fakeVault, '--home', fakeHome, '--no-claude', '--dry-run']);
+    const results = runSetup(opts);
+    assert.equal(results.length, 2);
+    assert.equal(fs.existsSync(path.join(fakeHome, '.gemini', 'config', 'rules', 'multi-agent-collab.md')), false);
+    assert.equal(fs.existsSync(path.join(fakeHome, '.gemini', 'config', 'skills', 'codex-collab', 'SKILL.md')), false);
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});

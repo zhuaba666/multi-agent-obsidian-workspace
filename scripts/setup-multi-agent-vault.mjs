@@ -30,6 +30,7 @@ export function parseArgs(argv) {
     nodeExec: process.execPath,
     home: os.homedir(),
     targets: ['antigravity', 'claude', 'codex'],
+    codexCollab: false,
     dryRun: false,
     help: false,
   };
@@ -73,6 +74,13 @@ export function parseArgs(argv) {
           .filter(Boolean);
         i++;
         break;
+      case '--no-claude':
+        opts.targets = ['antigravity', 'codex'];
+        opts.codexCollab = true;
+        break;
+      case '--codex-collab':
+        opts.codexCollab = true;
+        break;
       case '--dry-run':
         opts.dryRun = true;
         break;
@@ -100,6 +108,8 @@ Options:
                               (if omitted, uses npx -y @modelcontextprotocol/server-filesystem)
   --node <path>               Node.js executable path when --server is provided
   --targets <list>            Comma-separated: antigravity,claude,codex (default: all)
+  --no-claude                 Use Antigravity in place of Claude + install codex-collab skill
+  --codex-collab              Also install multi-agent-collab rule & codex-collab skill
   --home <dir>                Override user home directory (useful for testing)
   --dry-run                   Preview changes without writing files
   -h, --help                  Show this help message`);
@@ -108,8 +118,8 @@ Options:
 /**
  * Render a template file with vault placeholders.
  */
-function renderTemplate(templateName, vars) {
-  const tplPath = path.join(REPO_ROOT, 'templates', 'rules', templateName);
+function renderTemplate(relPath, vars = {}) {
+  const tplPath = path.join(REPO_ROOT, 'templates', relPath);
   let text = fs.readFileSync(tplPath, 'utf8');
   for (const [key, value] of Object.entries(vars)) {
     text = text.replaceAll(`{{${key}}}`, value);
@@ -262,26 +272,48 @@ export function runSetup(opts) {
   const targets = new Set(opts.targets);
 
   if (targets.has('antigravity')) {
+    const geminiConfigDir = path.join(opts.home, '.gemini', 'config');
     const ruleRes = writeFileWithBackup(
-      path.join(opts.home, '.gemini', 'config', 'rules', `${opts.mcpName.replace(/_/g, '-')}.md`),
-      renderTemplate('zcode-vault.md', vars),
+      path.join(geminiConfigDir, 'rules', `${opts.mcpName.replace(/_/g, '-')}.md`),
+      renderTemplate('rules/zcode-vault.md', vars),
       stamp,
       opts.dryRun
     );
     const mcpRes = upsertJsonMcpConfig(
-      path.join(opts.home, '.gemini', 'config', 'mcp_config.json'),
+      path.join(geminiConfigDir, 'mcp_config.json'),
       opts.mcpName,
       mcpEntry,
       stamp,
       opts.dryRun
     );
-    results.push({ target: 'antigravity', ruleRes, mcpRes });
+    const agyResult = { target: 'antigravity', ruleRes, mcpRes };
+    if (opts.codexCollab) {
+      agyResult.collabRuleRes = writeFileWithBackup(
+        path.join(geminiConfigDir, 'rules', 'multi-agent-collab.md'),
+        renderTemplate('rules/multi-agent-collab.md', vars),
+        stamp,
+        opts.dryRun
+      );
+      agyResult.codexSkillRes = writeFileWithBackup(
+        path.join(geminiConfigDir, 'skills', 'codex-collab', 'SKILL.md'),
+        renderTemplate('skills/codex-collab/SKILL.md', vars),
+        stamp,
+        opts.dryRun
+      );
+      agyResult.codexScriptRes = writeFileWithBackup(
+        path.join(geminiConfigDir, 'skills', 'codex-collab', 'scripts', 'run-codex.ps1'),
+        renderTemplate('skills/codex-collab/scripts/run-codex.ps1'),
+        stamp,
+        opts.dryRun
+      );
+    }
+    results.push(agyResult);
   }
 
   if (targets.has('claude')) {
     const ruleRes = writeFileWithBackup(
       path.join(opts.home, '.claude', 'CLAUDE.md'),
-      renderTemplate('CLAUDE.md', vars),
+      renderTemplate('rules/CLAUDE.md', vars),
       stamp,
       opts.dryRun
     );
@@ -298,7 +330,7 @@ export function runSetup(opts) {
   if (targets.has('codex')) {
     const ruleRes = writeFileWithBackup(
       path.join(opts.home, '.codex', 'AGENTS.md'),
-      renderTemplate('AGENTS.md', vars),
+      renderTemplate('rules/AGENTS.md', vars),
       stamp,
       opts.dryRun
     );
